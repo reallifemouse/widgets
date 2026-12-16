@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --title: #787774;
+    --text: #9b9a97;
+    --faint: #b9b8b5;
+    --icon: #a5a4a1;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    color: var(--text);
+  }
+  .w {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 8px;
+  }
+  .place {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--title);
+    text-transform: uppercase;
+  }
+  .label {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--faint);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .now-icon { margin: 12px 0 6px; }
+  .temp {
+    font-size: 26px;
+    color: var(--title);
+    font-variant-numeric: tabular-nums;
+  }
+  .desc { font-size: 12px; color: var(--text); margin-top: 2px; }
+  .days { margin-top: 22px; display: grid; gap: 12px; }
+  .day {
+    display: grid;
+    grid-template-columns: 38px 30px 42px;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .day .name { font-size: 12px; color: var(--title); text-align: right; }
+  .day .hl { font-size: 11px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+  .day .hl .lo { color: var(--faint); }
+  svg { display: block; }
+  .msg { font-size: 12px; color: var(--faint); margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="w" id="w"><div class="msg">Loading weather…</div></div>
+
+<script>
+/* Location is read from the part of the link after #, so nothing
+   personal is stored in this file:  #lat=51.13&lon=0.26&name=Town
+   (name is optional). The part after # is never sent to the server. */
+const P = new URLSearchParams(location.hash.slice(1));
+const PLACE = P.get("name") || "";
+const LAT = parseFloat(P.get("lat")), LON = parseFloat(P.get("lon"));
+const DAYS = 5;   // forecast days listed under today
+
+// Simple grey line icons
+const S = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+const cloudPath = 'M7 18h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 11a3.5 3.5 0 0 0 0 7z';
+const ICONS = {
+  sun:   `<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>`,
+  moon:  `<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>`,
+  partly:`<path d="M8.5 3.5v1.3M3.6 8.6h1.3M5 5l.9.9M13.1 5l-.9.9"/><path d="M6.2 10.4A3.3 3.3 0 0 1 12 8"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .4-6.98A4.8 4.8 0 0 0 9 13.5a3.25 3.25 0 0 0 0 6.5z"/>`,
+  cloud: `<path d="${cloudPath}"/>`,
+  fog:   `<path d="M4 9h16M6 13h12M4 17h16"/>`,
+  rain:  `<path d="M7 15h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M9 18l-1 2.5M13 18l-1 2.5M17 18l-1 2.5"/>`,
+  snow:  `<path d="M7 15h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M9 19h.01M13 19h.01M17 19h.01M11 21.5h.01M15 21.5h.01"/>`,
+  storm: `<path d="M7 15h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M12.5 16l-2 3h3l-2 3"/>`,
+};
+function icon(name, size) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${S} style="color:var(--icon)">${ICONS[name]}</svg>`;
+}
+
+// WMO weather codes -> description + icon
+function decode(code, isDay = 1) {
+  if (code === 0) return ["clear sky", isDay ? "sun" : "moon"];
+  if (code === 1) return ["mainly clear", isDay ? "sun" : "moon"];
+  if (code === 2) return ["partly cloudy", isDay ? "partly" : "cloud"];
+  if (code === 3) return ["overcast", "cloud"];
+  if (code === 45 || code === 48) return ["fog", "fog"];
+  if (code >= 51 && code <= 57) return ["drizzle", "rain"];
+  if (code === 61 || code === 80) return ["light rain", "rain"];
+  if (code === 63 || code === 81) return ["rain", "rain"];
+  if (code === 65 || code === 82) return ["heavy rain", "rain"];
+  if (code === 66 || code === 67) return ["freezing rain", "rain"];
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ["snow", "snow"];
+  if (code >= 95) return ["thunderstorm", "storm"];
+  return ["", "cloud"];
+}
+
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const r = n => Math.round(n);
+
+async function load() {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+    `&current=temperature_2m,weather_code,is_day` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min` +
+    `&timezone=Europe%2FLondon&forecast_days=${DAYS + 1}`;
+  const w = document.getElementById("w");
+  if (isNaN(LAT) || isNaN(LON)) { w.innerHTML = `<div class="msg">No location in the link</div>`; return; }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const c = data.current;
+    const [desc, ic] = decode(c.weather_code, c.is_day);
+
+    let html = `
+      ${PLACE ? `<div class="place">${PLACE.replace(/[&<>"']/g, "")}</div>` : ""}
+      <div class="label">Weather</div>
+      <div class="now-icon">${icon(ic, 30)}</div>
+      <div class="temp">${r(c.temperature_2m)} °C</div>
+      <div class="desc">${desc}</div>
+      <div class="days">`;
+    const d = data.daily;
+    for (let i = 1; i <= DAYS && i < d.time.length; i++) {
+      const day = new Date(d.time[i] + "T12:00");
+      const [, dic] = decode(d.weather_code[i], 1);
+      html += `
+        <div class="day">
+          <div class="name">${WD[day.getDay()]}</div>
+          <div>${icon(dic, 22)}</div>
+          <div class="hl">${r(d.temperature_2m_max[i])} °C<br><span class="lo">${r(d.temperature_2m_min[i])} °C</span></div>
+        </div>`;
+    }
+    html += `</div>`;
+    w.innerHTML = html;
+  } catch (e) {
+    if (!w.querySelector(".temp")) w.innerHTML = `<div class="msg">Weather unavailable right now</div>`;
+  }
+}
+load();
+setInterval(load, 30 * 60 * 1000); // refresh every 30 minutes
+</script>
+</body>
+</html>
