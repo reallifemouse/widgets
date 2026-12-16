@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countdowns</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --title: #9b9a97;
+    --text: #a5a4a1;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 26px;
+    padding: 18px 8px;
+  }
+  .cd { text-align: center; }
+  .cd h2 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--title);
+    letter-spacing: -0.01em;
+  }
+  .cd p {
+    margin: 0;
+    font-size: 15px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+
+<script>
+/* Countdowns are read from the part of the link after #, so nothing
+   personal is stored in this file. Format:
+     #Holiday=2030-08-01T09:00|Something else=2030-01-10T17:00,2030-03-20T17:00
+   Countdowns are separated by |. Give several dates (comma-separated)
+   and it counts to the next one that hasn't passed, moving on by itself.
+   The part after # is never sent to the server. */
+function parseHash() {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  return raw.split("|").map(part => {
+    const i = part.indexOf("=");
+    if (i < 1) return null;
+    const dates = part.slice(i + 1).split(",").map(s => s.trim()).filter(Boolean);
+    return dates.length ? { title: part.slice(0, i).trim(), dates } : null;
+  }).filter(Boolean);
+}
+
+function pickTarget(cd, now) {
+  const list = cd.dates.map(d => new Date(d)).filter(d => !isNaN(d)).sort((a, b) => a - b);
+  return list.find(d => d > now) || list[list.length - 1];
+}
+
+function format(target, now) {
+  let diff = target - now;
+  const past = diff < 0;
+  diff = Math.abs(diff);
+  const mins = Math.floor(diff / 60000);
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  let s;
+  if (d > 0) s = `${d}d ${h}h`;
+  else if (h > 0) s = `${h}h ${m}m`;
+  else s = `${m}m`;
+  return past ? `${s} ago` : `${s} to go`;
+}
+
+const wrap = document.getElementById("wrap");
+const list = parseHash();
+if (!list.length) wrap.innerHTML = '<div class="cd"><p>No countdowns in the link</p></div>';
+const rows = list.map(cd => {
+  const el = document.createElement("div");
+  el.className = "cd";
+  el.innerHTML = `<h2></h2><p></p>`;
+  el.querySelector("h2").textContent = cd.title;
+  wrap.appendChild(el);
+  return { cd, p: el.querySelector("p") };
+});
+
+function tick() {
+  const now = new Date();
+  rows.forEach(r => { r.p.textContent = format(pickTarget(r.cd, now), now); });
+}
+tick();
+setInterval(tick, 30000);
+</script>
+</body>
+</html>
